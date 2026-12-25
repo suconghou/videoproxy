@@ -3,9 +3,7 @@ package video
 import (
 	"net/http"
 
-	"github.com/suconghou/videoproxy/db"
 	"github.com/suconghou/videoproxy/request"
-	"github.com/suconghou/videoproxy/util"
 	"github.com/suconghou/youtubevideoparser"
 )
 
@@ -27,12 +25,5 @@ func outPutTimedText(w http.ResponseWriter, r *http.Request, info *youtubevideop
 		http.Error(w, "lang not found", http.StatusNotFound)
 		return nil
 	}
-	var hook = func(data []byte, status int) {
-		if status == http.StatusOK {
-			if err := db.SaveCaption(info.ID, useLang, data); err != nil {
-				util.Log.Print(err)
-			}
-		}
-	}
-	return request.ProxyCall(w, url, videoClient, r.Header, hook)
+	return request.ProxyCall(w, url, videoClient, r.Header)
 }

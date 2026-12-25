@@ -244,7 +244,7 @@ func copyHeader(from http.Header, to http.Header, headers []string) http.Header 
 }
 
 // ProxyCall call api with long cache
-func ProxyCall(w http.ResponseWriter, url string, client http.Client, rh http.Header, hook func([]byte, int)) error {
+func ProxyCall(w http.ResponseWriter, url string, client http.Client, rh http.Header) error {
 	bs, outHeaders, status, err := GetByCacher(url, client, copyHeader(rh, http.Header{}, fwdHeadersBasic))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -259,8 +259,5 @@ func ProxyCall(w http.ResponseWriter, url string, client http.Client, rh http.He
 	}
 	w.WriteHeader(status)
 	_, err = w.Write(bs)
-	if hook != nil {
-		hook(bs, status)
-	}
 	return err
 }

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/suconghou/videoproxy/cache"
-	"github.com/suconghou/videoproxy/db"
 	"github.com/suconghou/videoproxy/request"
 	"github.com/suconghou/videoproxy/util"
 
@@ -62,89 +61,28 @@ func Image(w http.ResponseWriter, r *http.Request, match []string) error {
 
 // GetInfo for info
 func GetInfo(w http.ResponseWriter, r *http.Request, match []string) error {
-	var (
-		vid    = match[1]
-		ext    = match[2]
-		detail = ext == "json" && r.URL.Query().Get("info") == "all"
-	)
-	if !detail {
-		if useCache(vid, ext, w, r) {
-			return nil
-		}
-	}
-	var info, err = getinfo(vid)
+	info, err := getinfo(match[1])
 	if err != nil {
 		_, _ = util.JSONPut(w, resp{-1, err.Error()}, http.StatusInternalServerError, 1)
 		return err
 	}
-	if ext == "mpd" {
+	switch match[2] {
+	case "mpd":
 		return outPutMpd(w, r, info)
-	} else if ext == "xml" {
+	case "xml":
 		return outPutTimedText(w, r, info)
-	} else if detail {
+	}
+	if r.URL.Query().Get("info") == "all" {
 		_, err = util.JSONPut(w, info, http.StatusOK, 864000)
 		return err
 	}
-	// 非详细信息,我们deep clone一份,修改后存储数据库,并响应http
 	bs, err := copyclean(info)
 	if err != nil {
 		_, _ = util.JSONPut(w, resp{-1, err.Error()}, http.StatusInternalServerError, 1)
 		return err
 	}
-	_, _ = util.JSONPut(w, bs, http.StatusOK, 864000)
-	return db.SaveCacheItem(info.ID, string(bs), db.TABLE_CACHEJSON)
-}
-
-func useCache(vid string, ext string, w http.ResponseWriter, r *http.Request) bool {
-	var (
-		h    = w.Header()
-		mime = map[string]string{
-			"mpd":  "application/dash+xml",
-			"xml":  "text/xml",
-			"json": "application/json",
-		}
-		data   string
-		exist  bool
-		err    error
-		gziped bool
-	)
-	switch ext {
-	case "mpd":
-		data, exist, err = db.GetCacheItem(vid, db.TABLE_CACHEMPD)
-	case "json":
-		data, exist, err = db.GetCacheItem(vid, db.TABLE_CACHEJSON)
-	case "xml":
-		var lang = r.URL.Query().Get("lang")
-		if lang == "" { // 自动选择语言时不走缓存
-			return false
-		}
-		data, exist, err = db.FindCaption(vid, lang)
-		if err == nil && exist {
-			if strings.Contains(http.DetectContentType([]byte(data)), "gzip") {
-				gziped = true
-			}
-		}
-	default:
-		return false
-	}
-	if err != nil {
-		util.Log.Print(err)
-	}
-	if !exist {
-		return false
-	}
-	if gziped {
-		h.Set("Content-Encoding", "gzip")
-	}
-	h.Set("Content-Type", mime[ext])
-	h.Set("Access-Control-Allow-Origin", "*")
-	h.Set("Access-Control-Max-Age", "864000")
-	h.Set("Cache-Control", "public,max-age=864000")
-	_, err = w.Write([]byte(data))
-	if err != nil {
-		util.Log.Print(err)
-	}
-	return true
+	_, err = util.JSONPut(w, bs, http.StatusOK, 864000)
+	return err
 }
 
 // deep clone此对象,然后修改(去除易失效的URL字段),然后转为json字符串
@@ -245,24 +183,17 @@ func proxy(w http.ResponseWriter, r *http.Request, id string, itag string, ts st
 
 // AuthCode decode vid if encoded
 func AuthCode(handler func(http.ResponseWriter, *http.Request, []string) error) func(http.ResponseWriter, *http.Request, []string) error {
-	if r1 > 0 && r2 > 0 {
-		return func(w http.ResponseWriter, r *http.Request, match []string) error {
+	return func(w http.ResponseWriter, r *http.Request, match []string) error {
+		if r1 > 0 && r2 > 0 {
 			vid, err := util.DecodeVid(match[1], r1, r2)
 			if err != nil {
 				http.Error(w, "bad request", http.StatusForbidden)
 				return err
 			}
-			if !cache.InWhiteList(vid) {
-				http.Error(w, "", http.StatusNoContent)
-				return nil
-			}
 			match[1] = vid
-			return handler(w, r, match)
 		}
-	}
-	return func(w http.ResponseWriter, r *http.Request, match []string) error {
 		if !cache.InWhiteList(match[1]) {
-			http.Error(w, "", http.StatusNoContent)
+			w.WriteHeader(http.StatusNoContent)
 			return nil
 		}
 		return handler(w, r, match)

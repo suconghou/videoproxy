@@ -113,7 +113,7 @@ maxResults 取值范围 1-50
 
 `YOUTUBE_API_KEY`
 
-> data api 用到的key, data api 数据默认缓存48h
+> data api 用到的key, data api 数据默认缓存24h
 
 
 命令行参数
@@ -165,38 +165,15 @@ socks5格式: `127.0.0.1:9050`
 值为两个正整数用`,`隔开用于解码,例如 `10,20`
 
 
-## 数据库与缓存
+## 上游白名单与缓存
 
-> DB_AUTH 账户和密码
+可通过 `BASE_URL` 配置上游白名单，多个地址用分号分隔。未配置时默认放行。
 
-> DB_ADDR 数据库地址
+```bash
+export BASE_URL="http://domain1/video;http://domain2/video"
+```
 
-> DB_NAME 要使用的数据库
-
-`export DB_AUTH="work:123456" DB_ADDR="127.0.0.1:3306" DB_NAME="test"`
-
-如果不配置数据库信息,可以配置上游白名单 `BASE_URL` 
-
-`BASE_URL=http://domain1/video;http://domain2/video`
-
-验证白名单时向上游发出请求,验证白名单;
-
-如果此`BASE_URL`也不配置,则默认全部放行
-
-数据表
-
-本系统使用4张数据表
-
-> whitelist 白名单
-
-> captions 字幕缓存表
-
-> cachempd mpd信息缓存表
-
-> cachejson 播放信息缓存表
-
-
-
+服务请求上游的 `/{视频ID}.json`，放行结果在内存中缓存 1 小时。视频信息、MPD 和字幕不再读写数据库，重启后内存缓存清空。
 
 ## run in docker
 
